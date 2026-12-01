@@ -107,6 +107,7 @@ void Smoother_Init(void)
 {
     memset((void *)&g_sm, 0, sizeof(g_sm));
     memset(history, 0, sizeof(history));
+		design_lowpass(); // moved here to not calculate every frame
     sample_index = 0;
     srand(1);
     g_deadline_us = SM_PERIOD_MS * 1000U;   /* 10 ms -> 10000 us */
@@ -124,7 +125,7 @@ void Smoother_RunFrame(void)
 
     /* Stage 2: filter */
     t = Micros_Now();
-    design_lowpass();
+    // design_lowpass(); moving out of frame calcs
     fir_filter();
     g_sm.us_filter = Micros_Since(t);
 
