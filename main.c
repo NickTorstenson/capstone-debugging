@@ -37,8 +37,9 @@ static void display_level(float level)
 static void smoother_thread(void *arg)
 {
     (void)arg;
+		uint32_t next_tick = osKernelGetTickCount();
     for (;;) {
-        uint32_t start = osKernelGetTickCount();
+				next_tick += SM_PERIOD_MS;
 
         Smoother_RunFrame();
 
@@ -54,10 +55,11 @@ static void smoother_thread(void *arg)
 
         display_level(g_sm.level);
 
-        /* Pace the loop to one frame every SM_PERIOD_MS. */
-        while ((osKernelGetTickCount() - start) < SM_PERIOD_MS) {
+        /* Pace the loop to one frame every SM_PERIOD_MS. */ 
+        //while ((osKernelGetTickCount() - start) < SM_PERIOD_MS) { CPU doesnt IDLE, just eats cycles
             /* wait */
-        }
+        //}
+				osDelayUntil(next_tick); // now just lets cpu sit on idle thread until +10ms
     }
 }
 

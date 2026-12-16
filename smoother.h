@@ -21,6 +21,8 @@
 #define SM_TAPS        128U      /* FIR filter length                    */
 #define SM_TONE_HZ     300.0     /* frequency of the clean tone          */
 #define SM_CUTOFF_HZ   800.0     /* low-pass cutoff                      */
+#define SM_HIST_BINS 24U
+#define SM_HIST_WIDTH 250U
 
 /* ---- Real-time budget ---------------------------------------------- */
 #define SM_PERIOD_MS   10U       /* one frame every 10 ms -> the deadline */
@@ -32,6 +34,10 @@ typedef struct {
     uint32_t us_filter;      /* microseconds in stage 2 (last frame)     */
     uint32_t us_level;       /* microseconds in stage 3 (last frame)     */
     uint32_t us_total;       /* microseconds for the whole frame         */
+		uint32_t us_min; // minimum us_total seen
+		uint32_t us_sum; // summed us_total
+		uint32_t us_mean; // running mean sum / frames
+		uint32_t hist[SM_HIST_BINS]; // frametime histogram bins
     uint32_t us_worst;       /* worst us_total seen so far               */
     uint32_t frames;         /* frames processed                         */
     uint32_t misses;         /* frames that blew the SM_PERIOD_MS budget */

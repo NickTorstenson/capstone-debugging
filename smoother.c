@@ -13,18 +13,22 @@
 #include <math.h>
 #include <stdlib.h>
 #include <string.h>
+#include "arm_math.h"
 
-#define PI 3.14159265358979323846f
+// #define PI 3.14159265358979323846f using pi from arm_math.h
 
 /* Working buffers. */
 static float in_buf[SM_BLOCK];
 static float out_buf[SM_BLOCK];
 static float coeffs[SM_TAPS];
-static float history[SM_TAPS];     /* tail of the previous block        */
+//static float history[SM_TAPS];     /* tail of the previous block        */
 static uint32_t sample_index;       /* running sample position for the tone */
 
 volatile SmootherStats g_sm;
 uint32_t g_deadline_us;
+
+static arm_fir_instance_f32 fir_inst;
+static float fir_state[SM_TAPS + SM_BLOCK - 1U];
 
 /* ------------------------------------------------------------------ */
 /* Stage helpers                                                       */
@@ -68,25 +72,7 @@ static void gen_signal(void)
  * frames so the filter output is continuous. */
 static void fir_filter(void)
 {
-    uint32_t n, k;
-    for (n = 0; n < SM_BLOCK; n++) {
-        float acc = 0.0;
-        for (k = 0; k < SM_TAPS; k++) {
-            int32_t idx = (int32_t)n - (int32_t)k;
-            float x;
-            if (idx >= 0) {
-                x = in_buf[idx];
-            } else {
-                x = history[SM_TAPS + idx];   /* reach into previous block */
-            }
-            acc += coeffs[k] * x;
-        }
-        out_buf[n] = acc;
-    }
-    /* Save the last SM_TAPS samples as history for next frame. */
-    for (k = 0; k < SM_TAPS; k++) {
-        history[k] = in_buf[SM_BLOCK - SM_TAPS + k];
-    }
+    arm_fir_f32(&fir_inst, in_buf, out_buf, SM_BLOCK);
 }
 
 /* Root-mean-square level of out_buf[]. */
@@ -106,8 +92,10 @@ static float compute_level(void)
 void Smoother_Init(void)
 {
     memset((void *)&g_sm, 0, sizeof(g_sm));
-    memset(history, 0, sizeof(history));
+		g_sm.us_min = 0xFFFFFFFFU; //first fram = minimum
+    //memset(history, 0, sizeof(history));
 		design_lowpass(); // moved here to not calculate every frame
+		arm_fir_init_f32(&fir_inst, SM_TAPS, coeffs, fir_state, SM_BLOCK);
     sample_index = 0;
     srand(1);
     g_deadline_us = SM_PERIOD_MS * 1000U;   /* 10 ms -> 10000 us */
@@ -136,10 +124,21 @@ void Smoother_RunFrame(void)
 
     /* Bookkeeping */
     g_sm.us_total = Micros_Since(t0);
+		if (g_sm.us_total < g_sm.us_min) {
+				g_sm.us_min = g_sm.us_total;
+		}
     if (g_sm.us_total > g_sm.us_worst) {
         g_sm.us_worst = g_sm.us_total;
     }
     g_sm.frames++;
+		g_sm.us_sum += g_sm.us_total;
+		g_sm.us_mean = g_sm.us_sum / g_sm.frames;
+		
+		uint32_t bin = g_sm.us_total / SM_HIST_WIDTH; // create the bins
+		if (bin >= SM_HIST_BINS) {
+				bin = SM_HIST_BINS - 1U;
+		}
+		g_sm.hist[bin]++;
     if (g_sm.us_total > g_deadline_us) {
         g_sm.misses++;
     }
