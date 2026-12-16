@@ -106,6 +106,7 @@ static double compute_level(void)
 void Smoother_Init(void)
 {
     memset((void *)&g_sm, 0, sizeof(g_sm));
+		g_sm.us_min = 0xFFFFFFFFU;
     memset(history, 0, sizeof(history));
     sample_index = 0;
     srand(1);
@@ -133,13 +134,25 @@ void Smoother_RunFrame(void)
     g_sm.level = (float)compute_level();
     g_sm.us_level = Micros_Since(t);
 
-    /* Bookkeeping */
+		/* Bookkeeping */
     g_sm.us_total = Micros_Since(t0);
+		if (g_sm.us_total < g_sm.us_min) {
+				g_sm.us_min = g_sm.us_total;
+		}
     if (g_sm.us_total > g_sm.us_worst) {
         g_sm.us_worst = g_sm.us_total;
     }
     g_sm.frames++;
+		g_sm.us_sum += g_sm.us_total;
+		g_sm.us_mean = g_sm.us_sum / g_sm.frames;
+		
+		uint32_t bin = g_sm.us_total / SM_HIST_WIDTH; // create the bins
+		if (bin >= SM_HIST_BINS) {
+				bin = SM_HIST_BINS - 1U;
+		}
+		g_sm.hist[bin]++;
     if (g_sm.us_total > g_deadline_us) {
         g_sm.misses++;
     }
 }
+
